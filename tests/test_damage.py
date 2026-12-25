@@ -3,12 +3,25 @@ import json
 import pytest
 from lxml import html
 
-from brokenpage.damage import amounts, flipped, json_blocks, json_values, rewritten, structure
+from brokenpage import damage
+from brokenpage.damage import flipped, json_blocks, rewritten
 
 PAGE = """<!DOCTYPE html>
 <html><head><title>Shop</title></head><body>
 <p class="price big" id="p">R$ 1.234,56</p> tail
 </body></html>"""
+
+
+def structure(page: str) -> list[tuple[str, str]]:
+    return [(label, made()) for label, made in damage.structure(page)]
+
+
+def amounts(page: str) -> list[tuple[str, str]]:
+    return [(label, made()) for label, made in damage.amounts(page)]
+
+
+def json_values(page: str) -> list[tuple[str, str]]:
+    return [(label, made()) for label, made in damage.json_values(page)]
 
 
 def script(text: str) -> str:
@@ -44,11 +57,11 @@ def test_a_page_that_declares_an_encoding_can_be_damaged() -> None:
     ("old", "new"), [("1.234,56", "9.234,56"), ("1,234.56", "9,234.56"), ("99.9", "89.9"), ("9,90", "8,90")]
 )
 def test_amounts_change_the_first_digit(old: str, new: str) -> None:
-    assert list(amounts(f"\n<b>{old}</b>")) == [(f"change {old} to {new} on line 2", f"\n<b>{new}</b>")]
+    assert amounts(f"\n<b>{old}</b>") == [(f"change {old} to {new} on line 2", f"\n<b>{new}</b>")]
 
 
 def test_amounts_ignore_other_numbers() -> None:
-    assert not list(amounts("<b>2026</b> <i>12345</i> <u>10:30</u>"))
+    assert not amounts("<b>2026</b> <i>12345</i> <u>10:30</u>")
 
 
 @pytest.mark.parametrize(
@@ -91,3 +104,10 @@ def test_json_dump_is_valid() -> None:
     assert (
         json.loads(next(json_blocks(script('{"é": ["</p>"]}'.replace("</", "<\\/"))))[2]["é"][0].join('""')) == "</p>"
     )
+
+
+def test_links_are_kept_as_they_are_written() -> None:
+    link = "files/United States v. Peña &amp; Co (1).pdf?a=1&amp;b=2"
+    page = f'<html><body><a href="{link}">x</a><p>y</p></body></html>'
+    assert all(link in same for _, same in rewritten(page))
+    assert link in dict(structure(page))["remove <p> at /html/body/p"]

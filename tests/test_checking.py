@@ -85,6 +85,17 @@ def test_limit_spreads_over_the_page_and_says_so() -> None:
         check(careful, PAGE, limit=0)
 
 
+def test_pages_left_out_by_the_limit_are_never_made() -> None:
+    made = []
+
+    def costly(page: str) -> Any:
+        for i in range(100):
+            yield str(i), lambda i=i: made.append(i) or page
+
+    check(careful, PAGE, refuse=Refused, damages=[costly], limit=4)
+    assert made == [0, 25, 50, 75]
+
+
 def test_a_parser_that_reads_nothing_is_not_approved() -> None:
     with pytest.raises(BaselineError, match="reads nothing"):
         check(lambda page: [], PAGE)
@@ -127,3 +138,8 @@ def test_a_parser_that_depends_on_how_the_page_is_written_is_not_a_baseline() ->
 def test_no_damage_is_not_a_pass() -> None:
     with pytest.raises(BaselineError, match="nothing was tested"):
         check(careful, PAGE, damages=[])
+
+
+def test_a_feed_is_refused_with_a_reason() -> None:
+    with pytest.raises(BaselineError, match="XML feed"):
+        check(len, '<?xml version="1.0"?>\n<rss><channel><link>x</link></channel></rss>')

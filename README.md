@@ -71,7 +71,7 @@ print(report)
 | `accept` | Returns `True` for a silent error you know and accept. It is counted apart, not hidden. |
 | `empty_ok` | For a page that says there are no results. |
 | `limit` | At most this many pages for each kind of damage, spread over all of them. The report says how many were left out. |
-| `damages` | Which damages to use. Add your own function, which yields `(label, damaged page)`. |
+| `damages` | Which damages to use. Add your own function, which yields `(label, damaged page)`; the page can be a function that makes it. |
 
 `pytest --brokenpage-limit 200` sets the limit for a quick run.
 
@@ -99,6 +99,7 @@ place on the page.
 - It tests one saved page. It does not tell you that the site changed today.
 - Zero silent errors means that none of these damages went unnoticed, not that no change ever will.
 - It does not swap two values, damage attributes one by one, or read JSON that is written as a string inside a script.
+- It does not damage XML feeds, such as RSS; it refuses them with a message.
 - The parser runs once for each damaged page, so a slow parser or a large page needs `limit`.
 
 ## Development

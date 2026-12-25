@@ -1,10 +1,11 @@
 """Runs a parser on every damaged page and sorts the results."""
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from brokenpage.damage import ALL, Damage, rewritten
+from brokenpage.damage import ALL, Damage, Made, rewritten
 
 SHOWN = 10
 
@@ -123,10 +124,10 @@ def check[T](
     expected = baseline(parser, page, facts, refuse, empty_ok)
     report = Report(name or getattr(parser, "__name__", type(parser).__name__))
     for damage in damages:
-        pages = list(damage(page)) if limit is None else sample(damage, page, limit, report)
-        if limit is None:
-            report.possible += len(pages)
-        for label, damaged in pages:
+        pages = list(damage(page))
+        report.possible += len(pages)
+        for label, made in pages if limit is None else spread(pages, limit):
+            damaged = made if isinstance(made, str) else made()
             report.tried += 1
             try:
                 got = facts(parser(damaged))
@@ -143,13 +144,12 @@ def check[T](
     return report
 
 
-def sample(damage: Damage, page: str, limit: int, report: Report) -> list[tuple[str, str]]:
+def spread(pages: list[tuple[str, Made]], limit: int) -> list[tuple[str, Made]]:
     if limit < 1:
         raise ValueError("limit must be at least 1")
-    total = sum(1 for _ in damage(page))
-    report.possible += total
-    chosen = {i * total // limit for i in range(limit)} if total > limit else set(range(total))
-    return [pair for i, pair in enumerate(damage(page)) if i in chosen]
+    if len(pages) <= limit:
+        return pages
+    return [pages[i * len(pages) // limit] for i in range(limit)]
 
 
 def baseline[T](
@@ -172,6 +172,8 @@ def baseline[T](
         )
     if again != expected:
         raise BaselineError(f"the parser reads the same page in two ways\n{difference(expected, again)}")
+    if re.match(r"\s*(<\?xml[^>]*>\s*)?<(rss|feed|urlset|sitemapindex)\b", page):
+        raise BaselineError("the page is an XML feed; brokenpage only knows how to damage HTML and the JSON inside it")
     for part, same in rewritten(page):
         try:
             got = facts(parser(same))

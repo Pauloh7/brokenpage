@@ -70,6 +70,7 @@ Sem pytest, `check` recebe os mesmos argumentos e devolve um relatório.
 - Zero erros silenciosos quer dizer que nenhum destes danos passou despercebido, não que nenhuma mudança passará.
 - Ele não troca dois valores de lugar, não estraga atributos um a um e não lê JSON escrito como texto dentro de um
   script.
+- Ele não estraga feeds XML, como RSS; recusa com uma mensagem.
 - O parser roda uma vez para cada página estragada. Parser lento ou página grande pede `limit`.
 
 Os tipos de dano e a origem do projeto estão no [README em inglês](README.md). Licença MIT.
