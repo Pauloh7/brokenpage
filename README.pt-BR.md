@@ -35,10 +35,10 @@ careful: 60 damaged pages, 43 refused, 17 read as before, 0 silent errors
 
 ## Uso
 
-Python 3.12 ou mais novo. Ainda não está no PyPI:
+Python 3.11 ou mais novo.
 
 ```bash
-pip install git+https://github.com/Pauloh7/brokenpage
+pip install brokenpage
 ```
 
 Com pytest, use a fixture `brokenpage`. O teste falha se houver algum erro silencioso, e as contagens aparecem no fim.

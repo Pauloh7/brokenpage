@@ -1,6 +1,9 @@
 # brokenpage
 
-*[Leia em português](README.pt-BR.md)*
+[![PyPI](https://img.shields.io/pypi/v/brokenpage)](https://pypi.org/project/brokenpage/)
+[![CI](https://github.com/Pauloh7/brokenpage/actions/workflows/ci.yml/badge.svg)](https://github.com/Pauloh7/brokenpage/actions/workflows/ci.yml)
+
+*[Leia em português](https://github.com/Pauloh7/brokenpage/blob/main/README.pt-BR.md)*
 
 **Your scraper passes its tests. Would it notice if the page changed?**
 
@@ -10,7 +13,7 @@ reports each damage that gave **wrong data and no error**.
 
 ## Example
 
-[`examples/fines.py`](examples/fines.py) has two readers of the same page. Both pass an ordinary test.
+[`examples/fines.py`](https://github.com/Pauloh7/brokenpage/blob/main/examples/fines.py) has two readers of the same page. Both pass an ordinary test.
 
 ```python
 def test_careless(brokenpage):
@@ -40,10 +43,10 @@ careful: 60 damaged pages, 43 refused, 17 read as before, 0 silent errors
 
 ## Use
 
-Python 3.12 or later. It is not on PyPI yet:
+Python 3.11 or later.
 
 ```bash
-pip install git+https://github.com/Pauloh7/brokenpage
+pip install brokenpage
 ```
 
 With pytest, use the `brokenpage` fixture. The test fails if there is any silent error, and the counts are printed at

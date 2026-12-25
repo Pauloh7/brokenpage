@@ -3,11 +3,12 @@
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypeVar
 
 from brokenpage.damage import ALL, Damage, Made, rewritten
 
 SHOWN = 10
+T = TypeVar("T")
 
 
 class BaselineError(Exception):
@@ -93,7 +94,7 @@ def difference(expected: Any, got: Any) -> str:
     return f"    expected: {short(expected)}\n    got:      {short(got)}"
 
 
-def check[T](
+def check(
     parser: Callable[[str], T],
     page: str,
     *,
@@ -152,7 +153,7 @@ def spread(pages: list[tuple[str, Made]], limit: int) -> list[tuple[str, Made]]:
     return [pages[i * len(pages) // limit] for i in range(limit)]
 
 
-def baseline[T](
+def baseline(
     parser: Callable[[str], T],
     page: str,
     facts: Callable[[T], Any],
