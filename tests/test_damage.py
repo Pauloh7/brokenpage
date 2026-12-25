@@ -1,0 +1,93 @@
+import json
+
+import pytest
+from lxml import html
+
+from brokenpage.damage import amounts, flipped, json_blocks, json_values, rewritten, structure
+
+PAGE = """<!DOCTYPE html>
+<html><head><title>Shop</title></head><body>
+<p class="price big" id="p">R$ 1.234,56</p> tail
+</body></html>"""
+
+
+def script(text: str) -> str:
+    return f"<html><body><script>{text}</script></body></html>"
+
+
+def test_structure_damages_one_element_at_a_time() -> None:
+    pages = dict(structure(PAGE))
+    where = "<p.price.big> at /html/body/p"
+    assert "1.234,56" not in pages[f"remove {where}"] and "tail" in pages[f"remove {where}"]
+    assert '<p class="price big" id="p"></p>' in pages[f"empty {where}"]
+    assert '<section class="price big" id="p">' in pages[f"rename {where}"]
+    assert '<p class="x" id="p">' in pages[f"change class of {where}"]
+    assert "<p>R$" in pages[f"drop attributes of {where}"]
+    assert pages[f"repeat {where}"].count("1.234,56") == 2
+    assert not any("<title>" not in page for label, page in pages.items() if where in label)
+
+
+def test_every_structural_damage_changes_the_page() -> None:
+    _, same = next(rewritten(PAGE))
+    assert all(page != same for _, page in structure(PAGE))
+
+
+def test_doctype_is_kept() -> None:
+    assert all(page.startswith("<!DOCTYPE html>") for _, page in structure(PAGE))
+
+
+def test_a_page_that_declares_an_encoding_can_be_damaged() -> None:
+    assert list(structure('<?xml version="1.0" encoding="utf-8"?>\n' + PAGE))
+
+
+@pytest.mark.parametrize(
+    ("old", "new"), [("1.234,56", "9.234,56"), ("1,234.56", "9,234.56"), ("99.9", "89.9"), ("9,90", "8,90")]
+)
+def test_amounts_change_the_first_digit(old: str, new: str) -> None:
+    assert list(amounts(f"\n<b>{old}</b>")) == [(f"change {old} to {new} on line 2", f"\n<b>{new}</b>")]
+
+
+def test_amounts_ignore_other_numbers() -> None:
+    assert not list(amounts("<b>2026</b> <i>12345</i> <u>10:30</u>"))
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['{"a": 1}', 'window.x = {"a": 1};', 'push({"a": 1})', 'if (y) { go(); } var x = {"a": 1}; var z = [];'],
+)
+def test_json_is_found_alone_and_inside_code(text: str) -> None:
+    page = script(text)
+    [(start, end, value)] = json_blocks(page)
+    assert value == {"a": 1} and page[start:end] == '{"a": 1}'
+
+
+def test_json_values() -> None:
+    page = script('{"price": 10.5, "on": true, "stock": "https://schema.org/InStock", "none": null}')
+    found = {}
+    for label, damaged in json_values(page):
+        [(_, _, value)] = json_blocks(damaged)
+        found[label.removesuffix(" in JSON block 1")] = value
+    assert "price" not in found["remove price"]
+    assert found["null price"]["price"] is None and found["empty price"]["price"] == 0
+    assert found["flip on"]["on"] is False
+    assert found["flip stock"]["stock"] == "https://schema.org/OutOfStock"
+    assert "null none" not in found and "flip price" not in found
+    # Emptying True gives False, which is a real change.
+    assert found["empty on"]["on"] is False
+
+
+def test_damaged_json_does_not_close_the_script() -> None:
+    page = script('{"a": "<b>x<\\/b>", "c": "<\\/script>"}')
+    for _, damaged in [*json_values(page), *rewritten(page)]:
+        assert len(html.document_fromstring(damaged).findall(".//script")) == 1
+
+
+@pytest.mark.parametrize(("value", "opposite"), [("InStock", "OutOfStock"), ("NotInStock", None), (1, None)])
+def test_flipped(value: object, opposite: object) -> None:
+    assert flipped(value) == opposite
+
+
+def test_json_dump_is_valid() -> None:
+    assert (
+        json.loads(next(json_blocks(script('{"é": ["</p>"]}'.replace("</", "<\\/"))))[2]["é"][0].join('""')) == "</p>"
+    )

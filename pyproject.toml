@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "brokenpage"
+version = "0.1.0"
+description = "Damages a saved page in thousands of small ways and reports when your scraper returns wrong data without failing."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Paulo Henrique de Souza Gomes" }]
+requires-python = ">=3.12"
+dependencies = ["lxml>=5"]
+keywords = ["web-scraping", "testing", "pytest", "mutation-testing", "data-quality"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: Pytest",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Source = "https://github.com/Pauloh7/brokenpage"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.14", "mypy>=1.18", "lxml-stubs>=0.5", "build>=1.2", "parsel>=1.9", "pytest-xdist>=3"]
+
+[project.entry-points.pytest11]
+brokenpage = "brokenpage.plugin"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+brokenpage = ["py.typed"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP", "C4", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+packages = ["brokenpage"]
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "examples"]
+python_files = ["test_*.py"]
