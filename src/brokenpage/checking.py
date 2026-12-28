@@ -64,7 +64,7 @@ class Report:
         # Many damages lead to the same wrong result: each result is shown once, with the first damage that causes it.
         groups: dict[str, list[Silent]] = {}
         for silent in self.silent:
-            groups.setdefault(silent.difference, []).append(silent)
+            groups.setdefault(difference(silent.expected, silent.got, whole=True), []).append(silent)
         lines = [self.summary]
         for same in list(groups.values())[:SHOWN]:
             more = f"\n    and {len(same) - 1} more with this result" if len(same) > 1 else ""
@@ -83,7 +83,17 @@ def short(value: Any) -> str:
     return text if len(text) <= 300 else text[:300] + "..."
 
 
-def difference(expected: Any, got: Any) -> str:
+def short_pair(one: Any, other: Any) -> tuple[str, str]:
+    """Both texts, cut when they are long. If they only differ far from the start, the start is what is left out."""
+    texts = repr(one), repr(other)
+    same = next((i for i, (a, b) in enumerate(zip(*texts, strict=False)) if a != b), min(map(len, texts)))
+    skip = same - 50 if same > 250 else 0
+    start = "..." if skip else ""
+    first, second = (start + text[skip : skip + 300] + "..." * (len(text) > skip + 300) for text in texts)
+    return first, second
+
+
+def difference(expected: Any, got: Any, whole: bool = False) -> str:
     """Only the items that changed, when both results are lists or both are dicts."""
     if isinstance(expected, dict) and isinstance(got, dict):
         missing = object()
@@ -93,7 +103,8 @@ def difference(expected: Any, got: Any) -> str:
         lost, added = [x for x in expected if x not in got], [x for x in got if x not in expected]
         if lost or added:
             expected, got = lost, added
-    return f"    expected: {short(expected)}\n    got:      {short(got)}"
+    first, second = (repr(expected), repr(got)) if whole else short_pair(expected, got)
+    return f"    expected: {first}\n    got:      {second}"
 
 
 def check(

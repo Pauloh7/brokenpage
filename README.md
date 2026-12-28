@@ -81,7 +81,8 @@ print(report)
 ## What it does to the page
 
 - **`structure`**: each element is removed, emptied, renamed, repeated, or has its class or attributes changed.
-- **`amounts`**: each amount, such as `1.234,56` or `1,234.56`, is changed alone.
+- **`amounts`**: each amount, such as `1.234,56`, `1,234.56`, `R$ 1.299` or `"price": 1299`, is changed alone. A whole
+  number needs a currency sign or a name such as `price` before it.
 - **`json_values`**: each value of the JSON inside scripts is removed, set to null, emptied or, for flags and
   schema.org stock states, flipped. It finds JSON alone and inside code, as in `window.data = {...};`.
 

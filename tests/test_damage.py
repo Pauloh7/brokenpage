@@ -45,6 +45,19 @@ def test_every_structural_damage_changes_the_page() -> None:
     assert all(page != same for _, page in structure(PAGE))
 
 
+def test_every_structural_damage_changes_a_page_already_like_the_damage() -> None:
+    page = '<html><body><section class="x"><br>a</section><p></p></body></html>'
+    _, same = next(rewritten(page))
+    pages = dict(structure(page))
+    assert all(damaged != same for damaged in pages.values())
+    assert "empty <br> at /html/body/section/br" not in pages and "remove <br> at /html/body/section/br" in pages
+
+
+def test_repeat_leaves_the_text_around_alone() -> None:
+    pages = dict(structure("<html><body><div>a <b>1</b> tail</div></body></html>"))
+    assert "<div>a <b>1</b><b>1</b> tail</div>" in pages["repeat <b> at /html/body/div/b"]
+
+
 def test_doctype_is_kept() -> None:
     assert all(page.startswith("<!DOCTYPE html>") for _, page in structure(PAGE))
 
@@ -60,8 +73,25 @@ def test_amounts_change_the_first_digit(old: str, new: str) -> None:
     assert amounts(f"\n<b>{old}</b>") == [(f"change {old} to {new} on line 2", f"\n<b>{new}</b>")]
 
 
+@pytest.mark.parametrize(
+    ("before", "old", "new", "after"),
+    [
+        ("<b>R$ ", "1.299", "9.299", "</b>"),
+        ("<b>R$\u00a0", "1.299", "9.299", ".</b>"),
+        ("<b>R$&nbsp;", "90", "80", "</b>"),
+        ("<b>$", "1,299", "9,299", "</b>"),
+        ('{"price": ', "1299", "9299", "}"),
+        ('{"salePrice": "', "1299", "9299", '"}'),
+    ],
+)
+def test_amounts_without_cents(before: str, old: str, new: str, after: str) -> None:
+    assert amounts(before + old + after) == [(f"change {old} to {new} on line 1", before + new + after)]
+
+
 def test_amounts_ignore_other_numbers() -> None:
     assert not amounts("<b>2026</b> <i>12345</i> <u>10:30</u>")
+    assert not amounts('{"priceValidUntil": "2026-12-28", "stock": 1299} "a".replace(/(b)/, "$1")')
+    assert len(amounts('{"price": 1299.50} R$ 1.299,50')) == 2
 
 
 @pytest.mark.parametrize(
@@ -87,6 +117,14 @@ def test_json_values() -> None:
     assert "null none" not in found and "flip price" not in found
     # Emptying True gives False, which is a real change.
     assert found["empty on"]["on"] is False
+
+
+def test_numbers_are_kept_as_they_are_written() -> None:
+    page = script('{"price": 10.50, "big": 1E3, "list": [2.0, {"a": 0.10}], "on": true}')
+    assert dict(rewritten(page))["JSON block 1"] == page
+    pages = dict(json_values(page))
+    assert '"price": 10.50' in pages["flip on in JSON block 1"]
+    assert '"price": 0.0' in pages["empty price in JSON block 1"]
 
 
 def test_damaged_json_does_not_close_the_script() -> None:
