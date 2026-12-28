@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "brokenpage"
-version = "0.1.0"
+version = "0.1.1"
 description = "Damages a saved page in thousands of small ways and reports when your scraper returns wrong data without failing."
 readme = "README.md"
 license = "MIT"
