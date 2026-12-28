@@ -70,7 +70,7 @@ print(report)
 | Argument | What it is for |
 |---|---|
 | `refuse` | What your parser raises when it does not trust the page. Any other exception goes through, so a crash is not taken for a careful refusal. The default accepts any exception. |
-| `facts` | Turns the result into what must not change, for example to ignore the order or a timestamp. |
+| `facts` | Turns the result into what must not change, for example to ignore the order or a timestamp. An exception in it is a silent error, unless you set `refuse`. |
 | `accept` | Returns `True` for a silent error you know and accept. It is counted apart, not hidden. |
 | `empty_ok` | For a page that says there are no results. |
 | `limit` | At most this many pages for each kind of damage, spread over all of them. The report says how many were left out. |
@@ -86,7 +86,8 @@ print(report)
   schema.org stock states, flipped. It finds JSON alone and inside code, as in `window.data = {...};`.
 
 It also refuses to approve a test that proves nothing. You get a `BaselineError` if the parser reads nothing from the
-undamaged page, reads it in two ways, or depends on how the HTML is written and not on what it says.
+undamaged page, reads it in two ways, gives the same result for an empty page, or depends on how the HTML is written
+and not on what it says.
 
 ## Where it comes from
 

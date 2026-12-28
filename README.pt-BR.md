@@ -54,7 +54,7 @@ Sem pytest, `check` recebe os mesmos argumentos e devolve um relatório.
 | Argumento | Para que serve |
 |---|---|
 | `refuse` | O que o seu parser lança quando não confia na página. Qualquer outra exceção passa adiante, para que uma quebra não seja confundida com uma recusa. O padrão aceita qualquer exceção. |
-| `facts` | Transforma o resultado no que não pode mudar, por exemplo para ignorar a ordem. |
+| `facts` | Transforma o resultado no que não pode mudar, por exemplo para ignorar a ordem. Uma exceção nela é um erro silencioso, a não ser que você defina `refuse`. |
 | `accept` | Devolve `True` para um erro silencioso conhecido e aceito. Ele é contado à parte, não escondido. |
 | `empty_ok` | Para uma página que diz que não há resultados. |
 | `limit` | No máximo este número de páginas por tipo de dano. O relatório diz quantas ficaram de fora. |

@@ -1,13 +1,15 @@
 """Runs a parser on every damaged page and sorts the results."""
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 from brokenpage.damage import ALL, Damage, Made, rewritten
 
 SHOWN = 10
+BLANK = "<!DOCTYPE html><html><head><title></title></head><body></body></html>"
 T = TypeVar("T")
 
 
@@ -131,14 +133,23 @@ def check(
             damaged = made if isinstance(made, str) else made()
             report.tried += 1
             try:
-                got = facts(parser(damaged))
+                result = parser(damaged)
             except refuse:
                 report.refused += 1
                 continue
+            try:
+                got = facts(result)
+            except refuse as error:
+                # The parser returned something, and it is `facts` that failed on it: the parser refused nothing.
+                # Unless it is a generator, which only runs, and refuses, inside `facts`.
+                if refuse is not Exception or isinstance(result, Iterator):
+                    report.refused += 1
+                    continue
+                got = f"{short(result)}, on which facts fails with {error!r}"
             if got == expected:
                 report.unchanged += 1
                 continue
-            silent = Silent(getattr(damage, "__name__", str(damage)), label, expected, got, damaged)
+            silent = Silent(getattr(damage, "__name__", str(damage)), label, expected, copied(got), damaged)
             (report.accepted if accept and accept(silent) else report.silent).append(silent)
     if not report.tried:
         raise BaselineError("no damaged page was made, so nothing was tested")
@@ -150,7 +161,24 @@ def spread(pages: list[tuple[str, Made]], limit: int) -> list[tuple[str, Made]]:
         raise ValueError("limit must be at least 1")
     if len(pages) <= limit:
         return pages
-    return [pages[i * len(pages) // limit] for i in range(limit)]
+    # The kinds of damage come in turns, so a constant step could fall on the same kind every time.
+    step = len(pages) // limit
+    return [pages[i * len(pages) // limit + i % step] for i in range(limit)]
+
+
+def copied(value: Any) -> Any:
+    """A parser may return the same list every time, filled again: only a copy keeps what it read before."""
+    try:
+        return deepcopy(value)
+    except Exception:
+        return value
+
+
+def reads_the_same(parser: Callable[[str], Any], facts: Callable[[Any], Any], page: str, expected: Any) -> bool:
+    try:
+        return bool(facts(parser(page)) == expected)
+    except Exception:
+        return False
 
 
 def baseline(
@@ -162,7 +190,7 @@ def baseline(
 ) -> Any:
     try:
         first = parser(page)
-        expected = facts(first)
+        expected = copied(facts(first))
         again = facts(parser(page))
     except refuse as error:
         raise BaselineError(f"the parser refuses the undamaged page: {error!r}") from error
@@ -175,6 +203,10 @@ def baseline(
         raise BaselineError(f"the parser reads the same page in two ways\n{difference(expected, again)}")
     if re.match(r"\s*(<\?xml[^>]*>\s*)?<(rss|feed|urlset|sitemapindex)\b", page):
         raise BaselineError("the page is an XML feed; brokenpage only knows how to damage HTML and the JSON inside it")
+    if not empty_ok and reads_the_same(parser, facts, BLANK, expected):
+        raise BaselineError(
+            f"the parser and `facts` give the same for an empty page, so no damage would be noticed: {short(expected)}"
+        )
     for part, same in rewritten(page):
         try:
             got = facts(parser(same))
