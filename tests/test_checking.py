@@ -93,7 +93,7 @@ def test_pages_left_out_by_the_limit_are_never_made() -> None:
             yield str(i), lambda i=i: made.append(i) or page
 
     check(careful, PAGE, refuse=Refused, damages=[costly], limit=4)
-    assert made == [0, 25, 50, 75]
+    assert made == [0, 26, 52, 78]
 
 
 def test_a_parser_that_reads_nothing_is_not_approved() -> None:
@@ -143,3 +143,64 @@ def test_no_damage_is_not_a_pass() -> None:
 def test_a_feed_is_refused_with_a_reason() -> None:
     with pytest.raises(BaselineError, match="XML feed"):
         check(len, '<?xml version="1.0"?>\n<rss><channel><link>x</link></channel></rss>')
+
+
+def test_a_parser_that_returns_the_same_list_every_time_is_checked() -> None:
+    fines: list[tuple[str, str]] = []
+
+    def reuses(page: str) -> list[tuple[str, str]]:
+        fines[:] = careless(page)
+        return fines
+
+    again, fresh = check(reuses, PAGE), check(careless, PAGE)
+    assert fresh.silent
+    assert [(s.label, s.expected, s.got) for s in again.silent] == [(s.label, s.expected, s.got) for s in fresh.silent]
+
+
+@pytest.mark.parametrize(
+    ("parser", "facts"),
+    [
+        (lambda page: {"price": 10}, lambda result: result),
+        (lambda page: {"price": None}, lambda result: result),
+        (careless, lambda result: result.sort()),
+    ],
+    ids=["constant", "nothing in the fields", "facts that return None"],
+)
+def test_a_result_that_does_not_depend_on_the_page_is_not_a_baseline(parser: Any, facts: Any) -> None:
+    with pytest.raises(BaselineError, match="the same for an empty page"):
+        check(parser, PAGE, facts=facts)
+
+
+def test_facts_that_fail_on_a_wrong_result_are_not_a_refusal() -> None:
+    def price(page: str) -> dict[str, str | None]:
+        found = re.search(r'<p class="total">([\d,]+)</p>', page)
+        return {"total": found[1] if found else None}
+
+    plain = check(price, PAGE)
+    strict = check(price, PAGE, facts=lambda result: result["total"].replace(",", "."))  # type: ignore[union-attr]
+    assert plain.silent and not plain.refused
+    assert len(strict.silent) == len(plain.silent) and not strict.refused
+    assert "on which facts fails with AttributeError" in str(strict)
+
+
+def test_a_generator_refuses_inside_facts() -> None:
+    def lazy(page: str) -> Any:
+        yield from careful(page)
+
+    assert check(lazy, PAGE, facts=list).summary == check(careful, PAGE, name="lazy").summary
+
+
+def test_limit_does_not_fall_on_one_kind_of_damage() -> None:
+    page = (
+        '<!DOCTYPE html>\n<html lang="x"><body id="b">'
+        + "".join(f'<b id="i{i}">{i}</b>' for i in range(98))
+        + "</body></html>"
+    )
+
+    def seen(limit: int) -> set[str]:
+        report = check(lambda p: p, page, damages=[structure], limit=limit)
+        return {silent.label.split(" <")[0] for silent in report.silent}
+
+    total = check(lambda p: p, page, damages=[structure]).possible
+    assert total % 99 == 0
+    assert len(seen(total // 6)) == len(seen(total // 12)) == 6

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Fixed, all cases where a careless parser could be approved or its errors counted as refusals:
+
+- A parser that returns the same list or dict every time, filled again, always passed.
+- A parser, or `facts`, whose result does not depend on the page passed. It is now a `BaselineError`.
+- An exception in `facts` counted as a refusal by the parser. With the default `refuse`, it is now a silent error.
+- `limit` could try only one kind of damage, when the number of damages was a multiple of it.
+
 ## 0.1.0
 
 First version.
