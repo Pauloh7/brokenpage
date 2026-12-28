@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `amounts` also changes prices without cents, after a currency sign (`R$ 1.299`) or in JSON (`"price": 1299`). A test
+  that passed only because these were left alone will now fail.
+- A number such as `10.50` in JSON is kept as the page writes it. A parser that reads it as text was refused with a
+  `BaselineError`.
+- The report shows wrong results apart when they differ only far from the start. They were counted as one.
+- `structure` repeats an element without the text that comes after it, and no longer counts damages that change nothing,
+  such as emptying an empty element.
+
 ## 0.1.1
 
 Fixed, all cases where a careless parser could be approved or its errors counted as refusals:

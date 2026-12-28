@@ -204,3 +204,16 @@ def test_limit_does_not_fall_on_one_kind_of_damage() -> None:
     total = check(lambda p: p, page, damages=[structure]).possible
     assert total % 99 == 0
     assert len(seen(total // 6)) == len(seen(total // 12)) == 6
+
+
+def test_a_parser_that_reads_numbers_as_text_can_be_tested() -> None:
+    page = '<html><body><script>{"price": 10.50, "stock": 3}</script></body></html>'
+    assert check(lambda text: re.findall(r'"price": ([\d.]+)', text), page).silent
+
+
+def test_wrong_results_that_differ_only_far_from_the_start_are_shown_apart() -> None:
+    page = "<html><body><b>1</b><b>2</b><b>3</b></body></html>"
+    report = check(lambda text: "z" * 400 + str(re.findall(r"<b>(\d)</b>", text)), page, damages=[structure])
+    different = {silent.got for silent in report.silent}
+    shown = [line for line in str(report).splitlines() if line.startswith("    got:")]
+    assert len(shown) == len(set(shown)) == min(10, len(different)) > 3

@@ -17,8 +17,14 @@ Made = str | Callable[[], str]
 Damage = Callable[[str], Iterator[tuple[str, Made]]]
 
 LINKS = ("href", "src", "action", "name")
-# 1.234,56 or 1,234.56 or 12.5
-AMOUNT = re.compile(r"\d[\d.]*,\d{2}\b|\d[\d,]*\.\d{1,2}\b")
+# 1.234,56 or 1,234.56 or 12.5, or a whole number right after a currency sign, as in R$ 1.299
+AMOUNT = re.compile(
+    r"\d[\d.]*,\d{2}\b|\d[\d,]*\.\d{1,2}\b|(?:(?<=[$€£¥])|(?<=[$€£¥]\s)|(?<=[$€£¥]&nbsp;))\d[\d.,]*\d\b"
+)
+# "price": 1299 or "salePrice": "1299"
+WHOLE_PRICE = re.compile(
+    r'"[^"\n]{0,40}(?:price|preco|preço|valor|amount|total)[^"\n]{0,40}"\s*:\s*"?(\d{2,})(?=["\s,}\]])', re.I
+)
 SCRIPT = re.compile(r"(<script\b[^>]*>)(.*?)(</script\s*>)", re.S | re.I)
 JSON_START = re.compile(r"[{\[]")
 
@@ -52,6 +58,10 @@ def remove(node: Any) -> None:
     node.drop_tree()
 
 
+def has_content(node: Any) -> bool:
+    return bool(node.text) or len(node) > 0
+
+
 def empty(node: Any) -> None:
     node.text = None
     for child in list(node):
@@ -59,11 +69,11 @@ def empty(node: Any) -> None:
 
 
 def rename(node: Any) -> None:
-    node.tag = "section"
+    node.tag = "div" if node.tag == "section" else "section"
 
 
 def change_class(node: Any) -> None:
-    node.set("class", "x")
+    node.set("class", "y" if node.get("class") == "x" else "x")
 
 
 def drop_attributes(node: Any) -> None:
@@ -73,7 +83,10 @@ def drop_attributes(node: Any) -> None:
 
 def repeat(node: Any) -> None:
     parent = node.getparent()
-    parent.insert(parent.index(node), copy.deepcopy(node))
+    twin = copy.deepcopy(node)
+    # lxml keeps the text that comes after an element with it, and that text is not part of what repeats.
+    twin.tail = None
+    parent.insert(parent.index(node), twin)
 
 
 STRUCTURAL = {
@@ -101,7 +114,7 @@ def structure(page: str) -> Iterator[tuple[str, Made]]:
             continue
         label = describe(element)
         for name, damage in STRUCTURAL.items():
-            if name == "drop attributes of" and not element.attrib:
+            if (name == "drop attributes of" and not element.attrib) or (name == "empty" and not has_content(element)):
                 continue
             yield f"{name} {label}", partial(damaged_tree, original, doctype, i, damage)
 
@@ -112,16 +125,33 @@ def replaced(page: str, start: int, end: int, new: str) -> str:
 
 def amounts(page: str, pattern: re.Pattern[str] = AMOUNT) -> Iterator[tuple[str, Made]]:
     """Each amount changed alone, as when a site updates one part of the page and forgets the other."""
-    for match in pattern.finditer(page):
-        old = match[0]
+    spans = {match.span() for match in pattern.finditer(page)}
+    if pattern is AMOUNT:
+        spans |= {match.span(1) for match in WHOLE_PRICE.finditer(page)}
+    for start, end in sorted(spans):
+        old = page[start:end]
         new = ("9" if old[0] != "9" else "8") + old[1:]
-        line = page.count("\n", 0, match.start()) + 1
-        yield f"change {old} to {new} on line {line}", partial(replaced, page, *match.span(), new)
+        line = page.count("\n", 0, start) + 1
+        yield f"change {old} to {new} on line {line}", partial(replaced, page, start, end, new)
+
+
+class Written(float):
+    """A number with a decimal point that remembers how the page writes it: 10.50 is not the same text as 10.5."""
+
+    text: str
+
+    def __new__(cls, text: str = "0.0") -> "Written":
+        number = super().__new__(cls, text)
+        number.text = text
+        return number
+
+    def __deepcopy__(self, memo: Any) -> "Written":
+        return self
 
 
 def json_blocks(page: str) -> Iterator[tuple[int, int, Any]]:
     """Start, end and value of each JSON object or list inside a script, alone or in code (`window.x = {...};`)."""
-    decoder = json.JSONDecoder()
+    decoder = json.JSONDecoder(parse_float=Written)
     for script in SCRIPT.finditer(page):
         text, position = script[2], 0
         while found := JSON_START.search(text, position):
@@ -136,8 +166,22 @@ def json_blocks(page: str) -> Iterator[tuple[int, int, Any]]:
 
 
 def dump(value: Any) -> str:
+    numbers: list[str] = []
+
+    def marked(node: Any) -> Any:
+        if isinstance(node, dict):
+            return {key: marked(item) for key, item in node.items()}
+        if isinstance(node, list):
+            return [marked(item) for item in node]
+        if isinstance(node, Written):
+            numbers.append(node.text)
+            return f"brokenpage-number-{len(numbers) - 1}-"
+        return node
+
+    text = json.dumps(marked(value), ensure_ascii=False)
+    text = re.sub(r'"brokenpage-number-(\d+)-"', lambda found: numbers[int(found[1])], text)
     # "</" inside a string would close the script.
-    return json.dumps(value, ensure_ascii=False).replace("</", "<\\/")
+    return text.replace("</", "<\\/")
 
 
 def paths(node: Any, path: tuple[Any, ...] = ()) -> Iterator[tuple[tuple[Any, ...], Any]]:
