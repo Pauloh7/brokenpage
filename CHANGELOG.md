@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - `amounts` also changes prices without cents, after a currency sign (`R$ 1.299`) or in JSON (`"price": 1299`). A test
   that passed only because these were left alone will now fail.
